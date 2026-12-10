@@ -1,0 +1,19 @@
+{
+  "batch": "scan-teacher-audit-v1.0",
+  "role": "development_only",
+  "models": ["teacher", "student17", "student29", "student43"],
+  "input": "historical publication-valid 24 flow features",
+  "calibration": {"positive_if": "score > excluded_boundary", "normal_budget_fraction": [8, 1000]},
+  "evaluation": {"normal_budget_fraction": [1, 100], "primary_unit": "scan_event", "missing_input_alerts": false},
+  "chengdu_fit_events": ["OS_train_scan", "ES_train_scan"],
+  "chengdu_development_events": ["OS_scan", "ES_scan"],
+  "excluded_external_site": "Vienna smart factory",
+  "known_missing_controls": "No author-labelled normal packets on the five targeted Chengdu services",
+  "future_trial": {
+    "status": "not_enabled",
+    "arms": ["A_strong_labels", "B_teacher_probability", "C_teacher_rank", "D_stratified_shuffled_rank"],
+    "seeds": [17, 29, 43],
+    "proposed_primary_C_minus_A_recall_pp": 0.5,
+    "proposed_C_minus_D": "positive"
+  }
+}

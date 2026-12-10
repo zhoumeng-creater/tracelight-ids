@@ -1,5 +1,7 @@
 # TraceLight IDS
 
+**实验室批次 `scan-teacher-audit-v1.0`** · [开发集教师回放说明、输入和启动命令](docs/SCAN_TEACHER_AUDIT_LAB.md)。本版在已公开分析的 CIC 日核对旧计数，在成都开发采集上比较冻结教师与普通学生。
+
 Reproducible lightweight machine learning for network intrusion detection, with an offline evidence viewer.
 
 面向网络入侵检测的轻量化机器学习实验工程。目标是在明确的正常流量误报预算下，比较检测效果、原始字段数、模型体积与 CPU 推理开销。每条展示记录都能追溯到数据划分、配置、模型和决策阈值。
