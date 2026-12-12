@@ -71,3 +71,53 @@ def test_residual_budget_honors_ties_and_spent_budget():
     base[:] = False
     area[0] = False
     assert residual_curve(scores, base, scan, normal, area)["gain"] == 2
+
+
+def test_teacher_blind_pairs_and_strata():
+    from workflows.context_transfer.paired import pairing, targets
+
+    y = np.tile([0, 1, 0, 1, -1], 8)
+    p = np.repeat([0.1, 0.2], 20)
+    rows, permutation, i, j = pairing(y, p, 29)
+    assert (y[rows] >= 0).all() and (i != j).all()
+    assert np.array_equal(np.sort(permutation), np.arange(len(rows)))
+    assert np.array_equal(y[rows], y[rows[permutation]])
+    assert np.array_equal(p[rows], p[rows[permutation]])
+    assert np.all(p[rows[i]] == p[rows[j]])
+    q = np.linspace(0, 1, len(rows))
+    np.testing.assert_allclose(targets(q, i, j) + targets(q, j, i), 1.0)
+    np.testing.assert_allclose(targets(np.ones_like(q), i, j), 0.5)
+
+
+def test_gradient_cancellation_on_identical_inputs():
+    from workflows.context_transfer.paired import pooled_difference
+
+    x = np.array([[1], [0], [1], [0]])
+    r = pooled_difference(x, np.array([0, 2]), np.array([1, 3]), np.array([0.9, 0.1]), np.array([0.1, 0.9]))
+    assert r["pair_l1"] > 0 and r["row_l1"] > 0 and r["input_l1"] == 0
+
+
+def test_frozen_signal_does_not_update_model(tmp_path):
+    import pandas as pd
+    import torch
+    from workflows.context_transfer.paired import diagnose
+
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(17)
+        model = torch.nn.Sequential(torch.nn.Linear(2, 4), torch.nn.ReLU(), torch.nn.Linear(4, 1)).eval()
+    before = [p.detach().clone() for p in model.parameters()]
+    data = pd.DataFrame(
+        dict(
+            scan=[True, False] * 8,
+            normal=[False, True] * 8,
+            student17=[0.61] * 16,
+            teacher=np.linspace(0, 1, 16),
+        )
+    )
+    x = np.random.default_rng(29).normal(size=(16, 2)).astype("float32")
+    summary = diagnose(model, x, data, 17, tmp_path)
+    assert summary["status"] == "diagnostic_only" and summary["c_minus_d_norm"] > 0
+    for old, new in zip(before, model.parameters()):
+        assert torch.equal(old, new) and new.grad is None
+    data["teacher"] = 0.3
+    assert diagnose(model, x, data, 17, tmp_path)["c_minus_d_norm"] == 0

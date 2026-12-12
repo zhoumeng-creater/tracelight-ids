@@ -21,6 +21,7 @@ from workflows.scan_teacher_audit.models import FEATURE_COLUMNS, HISTORICAL_CPU_
 from workflows.scan_teacher_audit.resources import ResourceLog
 from .core import compare, compressed, replay, shape, residual_curve
 from .source import member_blocks
+from .paired import diagnose
 
 ROOT = Path(__file__).resolve().parents[2]
 DAYS = json.loads((ROOT / "configs/context_transfer_days.json").read_text(encoding="utf-8-sig"))
@@ -33,6 +34,11 @@ TYPES.update({k: pa.int64() for k in ["Dst Port", "Protocol", "Attempted Categor
 
 def read_day(raw, day, scorer, folder):
     seen = Counter()
+    encoded = (
+        np.empty((DAYS[day]["full_read_rows"], len(FIELDS)), np.float32)
+        if day in ("2018-02-28", "2018-03-01")
+        else None
+    )
     chunks, events = [], []
     offset = 0
     for block in member_blocks(raw, day, DAYS[day]):
@@ -54,6 +60,8 @@ def read_day(raw, day, scorer, folder):
             report = scorer.check_numerics(x.iloc[:8192])
             (folder / "numerics.json").write_text(json.dumps(report, indent=2))
         scores = scorer.score(x)
+        if encoded is not None:
+            encoded[offset : offset + len(x)] = scorer.student_inputs(x)
         gate = shape(x)
         normal = frame.Label.eq("BENIGN") | frame["Attempted Category"].ne(-1)
         scan = frame.Label.eq("Infiltration - NMAP Portscan")
@@ -86,6 +94,12 @@ def read_day(raw, day, scorer, folder):
     if seen != expected or offset != DAYS[day]["full_read_rows"]:
         raise ValueError(f"Label coverage differs on {day}")
     data = pd.concat(chunks, ignore_index=True)
+    if encoded is not None:
+        audit = [
+            diagnose(scorer.networks[f"student{seed}"], encoded, data, seed, folder) for seed in (17, 29, 43)
+        ]
+        (folder / "paired_signal.json").write_text(json.dumps(audit, indent=2, allow_nan=False))
+        del encoded
     e = pd.concat(events)
     if e.isna().any().any() or (e["Flow Duration"] < 0).any():
         raise ValueError("Missing or negative clock input")

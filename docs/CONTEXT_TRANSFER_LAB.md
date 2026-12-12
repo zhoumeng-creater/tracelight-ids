@@ -1,17 +1,17 @@
 # 实验室交接 · 扫描历史信息与教师增益
 
-分支 research/context-transfer-20261212，标签 context-transfer-v1.1。仅在实验室运行。先复核旧模型，再检查加入历史信息后教师还可以补回哪些漏报。不会启动新训练，不读取维也纳或更改此前实验结果。
+分支 research/context-transfer-20261212，标签 context-transfer-v1.2。仅在实验室运行。先复核旧模型，再检查加入历史信息后教师还可以补回哪些漏报。不会启动新训练，不读取维也纳或更改此前实验结果。
 
 ## 启动
 
 在实验室原 Git 仓库中执行。下方 ProjectRoot 指向迁移恢复后包含工作、代码、实验归档的目录。沿用 Python 3.12、项目锁定依赖、PyTorch 2.6、requests 和 pytest。若已有同名工作树，进入该目录核对提交即可。
 
 ~~~powershell
-git fetch origin tag context-transfer-v1.1
-git worktree add --detach .worktrees/context-transfer-v1.1 context-transfer-v1.1
-Set-Location .worktrees/context-transfer-v1.1
+git fetch origin tag context-transfer-v1.2
+git worktree add --detach .worktrees/context-transfer-v1.2 context-transfer-v1.2
+Set-Location .worktrees/context-transfer-v1.2
 git rev-parse HEAD
-git rev-parse "context-transfer-v1.1^{commit}"
+git rev-parse "context-transfer-v1.2^{commit}"
 .\scripts\RUN_CONTEXT_TRANSFER.ps1 -ProjectRoot 'D:\zhoumeng\Graduate\毕业论文' -ArchivePath 'D:\zhoumeng\Graduate\archives\TraceLight-ALL-2026-11-18b.zip'
 ~~~
 
@@ -46,3 +46,28 @@ git rev-parse "context-transfer-v1.1^{commit}"
 [作者说明](https://zenodo.org/records/21027042/files/README.md)列出的三个扫描文件分别有 2009/2001、206/202、131237/131150 个包和流。若每条流至少占用一个独立数据包，多包流至多为 8、4、87 条。这是按文件总数推得的上界，不能代替按真实标签统计，更不能直接换算成项目 Java 提取器的行数。若大量事件未形成模型输入，应分别报告全部尝试覆盖率、能评分部分的检出率以及端到端检出率。增加模型容量无法找回没有进入模型的记录。
 
 另一个候选来源为 [ICS-NAD 论文](https://www.nature.com/articles/s41597-026-06738-x)与[作者仓库](https://doi.org/10.57760/sciencedb.25938)。固定版本 [labeling_tcx.py 第 14–38 行](https://github.com/zxzx2002/Code-for-ICS-NAD-Dataset/blob/50c0fc9317b8120fe013146f4c867694cf838a2f/labeling_tcx.py#L14-L38) 定义了 NMAP 条件，但实际应用的是另一种攻击的函数。[labeling_ws.py 第 6–26 行](https://github.com/zxzx2002/Code-for-ICS-NAD-Dataset/blob/50c0fc9317b8120fe013146f4c867694cf838a2f/labeling_ws.py#L6-L26) 的 PORTSCAN 条件被注释。现有两份示例不能直接复现扫描标签。应先核对作者分时记录、对应原包与逐行标签，不能仅凭地址或文件名给整段流量判标。本批不下载该数据集。
+
+## 1.2 版增加的检查：教师提示能否改变学生的学习方向
+
+仅在两个已有扫描日分别对冻结的 17、29、43 号普通学生计算梯度，不创建优化器，不改权重，不据此选取超参数。每份日期的 paired_signal.json 随结果包返回，pairs-种子.npz 留存本地行号、实际输入、配对和置换。每个扫描日额外暂存一份 24 列 float32 编码，约 630 MB。计算沿用冻结 CPU 网络和 2 线程。
+
+### 如何固定比较
+
+用普通学生的攻击概率等宽分为 20 档，每日每档按扫描、正常各抽最多 4096 条。排除其他攻击。同档、同标签的样本随机两两配对。另在同档的两类间随机无放回配对，数量取两类较小者。左右位置随机交换。教师不参与挑选。每个样本当天只置换一次，置换限制在同档同标签内。每条记录在所有对子中共用同一个置换分数。没有跨标签对子时写明缺少支持。
+
+A 的公共项为两类各占一半的标签交叉熵、跨标签对的硬排序交叉熵，以及与初始学生输出对数几率的均方偏差。起点上保护项梯度为零。B 加入相同样本权重的教师概率交叉熵。C 和 D 在公共项上加等权对子交叉熵。两组唯一差别是 D 使用置换后的教师分数。所有项系数为 1，只用于起点诊断。C 和 D 的教师概率裁剪至 $[10^{-5},1-10^{-5}]$，取对数几率之差再通过 sigmoid，温度固定为 1。用真实标签判断方向正确的对子数只统计跨标签对，教师同分单列。
+
+### 如何读结果
+
+对学生最终对数几率的差 $u=z_i-z_j$，真目标 $c$、置换目标 $d$ 有
+
+$$
+\operatorname{BCEWithLogits}(u,c)-\operatorname{BCEWithLogits}(u,d)=(d-c)u.
+$$
+
+因此同一批次、同一权重处，C 与 D 梯度之差可以直接由每对端点的有符号贡献得到。程序另用两次自动求导的结果核对该恒等式。它不涉及网络线性假设。
+
+- pair_l1 按每条边两端分别累计绝对贡献。row_l1 先将同一记录在多对中的有符号贡献相加。input_l1 再按学生实际收到的完全相同的 float32 输入合并。三者逐级不增。最后一项为零时，这批对子在确定性学生上的真、乱提示总损失一致。小批次抽样、不同的配对或新增历史字段都可能改变该结论。
+- c_minus_d_norm 是全部参数上的差异，c_minus_d_last_layer 只看最后线性层。只有末层差异接近零而全层差异仍明显时，才有理由优先检验解冻编码器。即使如此也不能直接断言全层训练有效。
+- cosine_with_A 和 cosine_with_D 分别比较 C 减 D 的梯度与标签训练、乱提示训练的方向。orthogonal_to_A 和 orthogonal_to_D 给出扣除平行部分后的范数。无定义时为 null。同向差异可能只影响一步普通梯度下降的幅度，不能直接推断 Adam 的训练轨迹。
+- 这些统计使用旧模型和已打开的历史日，不能代替独立开发数据上的四组训练。若真实与打乱目标差异很小，先查教师信号和可交换记录。若输入合并后差异消失，先查学生实际可用信息。若差异传到参数仍不能改善独立事件上的检出，再查教师是否在教错误的方向。
