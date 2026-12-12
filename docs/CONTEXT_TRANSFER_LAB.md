@@ -1,17 +1,17 @@
 # 实验室交接 · 扫描历史信息与教师增益
 
-分支 research/context-transfer-20261212，标签 context-transfer-v1.0。仅在实验室运行。先复核旧模型，再检查加入历史信息后教师还可以补回哪些漏报。不会启动新训练，不读取维也纳或更改此前实验结果。
+分支 research/context-transfer-20261212，标签 context-transfer-v1.1。仅在实验室运行。先复核旧模型，再检查加入历史信息后教师还可以补回哪些漏报。不会启动新训练，不读取维也纳或更改此前实验结果。
 
 ## 启动
 
 在实验室原 Git 仓库中执行。下方 ProjectRoot 指向迁移恢复后包含工作、代码、实验归档的目录。沿用 Python 3.12、项目锁定依赖、PyTorch 2.6、requests 和 pytest。若已有同名工作树，进入该目录核对提交即可。
 
 ~~~powershell
-git fetch origin tag context-transfer-v1.0
-git worktree add --detach .worktrees/context-transfer-v1.0 context-transfer-v1.0
-Set-Location .worktrees/context-transfer-v1.0
+git fetch origin tag context-transfer-v1.1
+git worktree add --detach .worktrees/context-transfer-v1.1 context-transfer-v1.1
+Set-Location .worktrees/context-transfer-v1.1
 git rev-parse HEAD
-git rev-parse "context-transfer-v1.0^{commit}"
+git rev-parse "context-transfer-v1.1^{commit}"
 .\scripts\RUN_CONTEXT_TRANSFER.ps1 -ProjectRoot 'D:\zhoumeng\Graduate\毕业论文' -ArchivePath 'D:\zhoumeng\Graduate\archives\TraceLight-ALL-2026-11-18b.zip'
 ~~~
 
@@ -34,3 +34,15 @@ git rev-parse "context-transfer-v1.0^{commit}"
 ## 回传与留存
 
 输出位于恢复项目 实验归档/context-transfer-v1-时间。五天全部完成后只回传 context-transfer-v1-results.zip 及同名 .sha256.json。包中含模型和输入记录、资源日志、每日 metrics.csv、families.csv、history.csv、complement.csv 和数值复核。complement 按同型内外、扫描、正常和其他攻击列出原森林与带历史学生的四格计数。完整逐行分数及匿名时序 Parquet 留在实验室。若中断请保留所在阶段的错误及日志。
+
+## 1.1 版增加的判断
+
+两个扫描日各有一份 residual_budget.csv。以带历史规则的学生为起点，已经报出的记录全部保留。对剩余流分别按原森林分数、同一学生分数从高到低补报。每份排名先扣除已有误报，临界同分记录整组进出。若起点已超过 1%，feasible 为假，收益留空。available_scan 为指定范围内原先漏掉的扫描，gain 为该排名可补回的最多条数，added_fp 为实现这一数量所需的最少额外误报。next_block_fp 和 next_block_scan 是剩余预算放不下的第一组同分记录的构成。all、within、outside 各自独立使用同一笔名额，不能相加。
+
+这张表用到了当日标签，不能据此选正式阈值。它只给出保留原判定、再按单一分数补报的上界。若同一学生自己的排名已经可取得相同收益，则不能把这部分收益直接归给教师。若教师占优，还要在独立开发采集验证连续分数是否能传给学生。允许撤销旧误报、改写表示或重排所有样本的模型不受这一上界约束。
+
+完成五日回放后，实验室另从 [CTU-IDSEVAL-6](https://zenodo.org/records/21027042) 读取约 7.3 MB 的 zeek.zip，核对作者 MD5 和六份日志的流数，按原标签、协议及单包、单向多包、双向多包分组。Background 独列。此步仅检查观测覆盖，不评分或拟合，不将分开录制的正常流和扫描拼成混合日。ctu_receipt.json 与 ctu_coverage.csv 表示核查完成。若出现 ctu_incomplete.json，表示 CTU 待补，五日 CIC 结果仍可分析。
+
+[作者说明](https://zenodo.org/records/21027042/files/README.md)列出的三个扫描文件分别有 2009/2001、206/202、131237/131150 个包和流。若每条流至少占用一个独立数据包，多包流至多为 8、4、87 条。这是按文件总数推得的上界，不能代替按真实标签统计，更不能直接换算成项目 Java 提取器的行数。若大量事件未形成模型输入，应分别报告全部尝试覆盖率、能评分部分的检出率以及端到端检出率。增加模型容量无法找回没有进入模型的记录。
+
+另一个候选来源为 [ICS-NAD 论文](https://www.nature.com/articles/s41597-026-06738-x)与[作者仓库](https://doi.org/10.57760/sciencedb.25938)。固定版本 [labeling_tcx.py 第 14–38 行](https://github.com/zxzx2002/Code-for-ICS-NAD-Dataset/blob/50c0fc9317b8120fe013146f4c867694cf838a2f/labeling_tcx.py#L14-L38) 定义了 NMAP 条件，但实际应用的是另一种攻击的函数。[labeling_ws.py 第 6–26 行](https://github.com/zxzx2002/Code-for-ICS-NAD-Dataset/blob/50c0fc9317b8120fe013146f4c867694cf838a2f/labeling_ws.py#L6-L26) 的 PORTSCAN 条件被注释。现有两份示例不能直接复现扫描标签。应先核对作者分时记录、对应原包与逐行标签，不能仅凭地址或文件名给整段流量判标。本批不下载该数据集。

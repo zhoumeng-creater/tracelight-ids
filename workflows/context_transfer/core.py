@@ -89,3 +89,46 @@ def compare(base, pred, scan, normal):
         other_lost=int((~pred & base & other).sum()),
         other_gain=int((pred & ~base & other).sum()),
     )
+
+
+def residual_curve(scores, base, scan, normal, region):
+    """Post-hoc best add-only threshold on this day's labels, ties indivisible."""
+    budget = int(normal.sum()) // 100
+    spent = int((base & normal).sum())
+    spare = budget - spent
+    mask = region & ~base
+    available = int((mask & scan).sum())
+    result = dict(
+        budget=budget,
+        baseline_fp=spent,
+        spare=spare,
+        baseline_tp=int((base & scan).sum()),
+        available_scan=available,
+        feasible=spare >= 0,
+        gain=None,
+        added_fp=None,
+        next_block_fp=None,
+        next_block_scan=None,
+    )
+    if spare < 0:
+        return result
+    # Other attacks have zero weight in both axes. Their original scores stay in the full trace.
+    ix = np.flatnonzero(mask & (normal | scan))
+    if not len(ix):
+        return dict(result, gain=0, added_fp=0)
+    order = ix[np.argsort(scores[ix], kind="stable")[::-1]]
+    y = scores[order]
+    ends = np.r_[np.flatnonzero(y[1:] != y[:-1]), len(y) - 1]
+    fps = np.cumsum(normal[order], dtype=np.int64)[ends]
+    hits = ends + 1 - fps
+    stop = int(np.searchsorted(fps, spare, side="right"))
+    best = int(hits[stop - 1]) if stop else 0
+    # Among equally high recalls, keep the least costly prefix.
+    cost = int(fps[np.searchsorted(hits, best)]) if best else 0
+    result.update(gain=best, added_fp=cost)
+    if stop < len(ends):
+        result.update(
+            next_block_fp=int(fps[stop] - (fps[stop - 1] if stop else 0)),
+            next_block_scan=int(hits[stop] - best),
+        )
+    return result

@@ -31,3 +31,43 @@ def test_pulses_and_paired_counts():
     row = compare(b, ~b, np.array([1, 1, 0, 0, 0], bool), np.array([0, 0, 1, 1, 0], bool))
     assert row["gain"] == row["lost"] == row["new_fp"] == row["removed_fp"] == row["other_lost"] == 1
     assert not row["pass_limit"]
+
+
+def test_zeek_packet_groups():
+    from workflows.context_transfer.coverage import count_rows
+
+    header = "#fields\tproto\torig_pkts\tresp_pkts\tlabel   detailedlabel\n"
+    counter = count_rows(
+        [
+            header,
+            "tcp\t1\t0\tMalicious   Scan\n",
+            "udp\t1\t1\tBackground   -\n",
+            "tcp\t-\t0\tBenign   -\n",
+            "tcp\t2\t0\tMalicious   Scan\n",
+        ]
+    )
+    assert counter["tcp", "Malicious", "Scan", "single"] == 1
+    assert counter["tcp", "Malicious", "Scan", "multiple_one_way"] == 1
+    assert counter["udp", "Background", "-", "multiple_two_way"] == 1
+    assert counter["tcp", "Benign", "-", "unknown"] == 1
+
+
+def test_residual_budget_honors_ties_and_spent_budget():
+    from workflows.context_transfer.core import residual_curve
+
+    normal = np.arange(103) < 100
+    scan = ~normal
+    area = np.ones_like(scan)
+    base = np.zeros_like(scan)
+    scores = np.zeros(103)
+    scores[[0, 1, 101]] = 0.8
+    scores[100] = 0.9
+    row = residual_curve(scores, base, scan, normal, area)
+    assert (row["gain"], row["added_fp"], row["next_block_scan"], row["next_block_fp"]) == (1, 0, 1, 2)
+    base[0] = True
+    assert residual_curve(scores, base, scan, normal, area)["gain"] == 1
+    base[1] = True
+    assert residual_curve(scores, base, scan, normal, area)["gain"] is None
+    base[:] = False
+    area[0] = False
+    assert residual_curve(scores, base, scan, normal, area)["gain"] == 2

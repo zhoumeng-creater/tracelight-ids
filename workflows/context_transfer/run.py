@@ -19,7 +19,7 @@ import torch
 
 from workflows.scan_teacher_audit.models import FEATURE_COLUMNS, HISTORICAL_CPU_THRESHOLDS, load_frozen_models
 from workflows.scan_teacher_audit.resources import ResourceLog
-from .core import compare, compressed, replay, shape
+from .core import compare, compressed, replay, shape, residual_curve
 from .source import member_blocks
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -98,7 +98,7 @@ def read_day(raw, day, scorer, folder):
 
 def analyze(day, data, e, folder):
     scan, normal, gate, aug = (data[k].to_numpy() for k in ["scan", "normal", "gate", "augmented"])
-    rows, families, pairs, complements = [], [], [], []
+    rows, families, pairs, complements, bounds = [], [], [], [], []
     # Frozen models do not consume the history. Only the explicit rules below use it.
     for name, line in HISTORICAL_CPU_THRESHOLDS.items():
         data[name + "_alarm"] = data[name].to_numpy(dtype=float) >= line
@@ -164,6 +164,25 @@ def analyze(day, data, e, folder):
                 if not lag:
                     if name != "teacher":
                         teacher = data.teacher_alarm.to_numpy()
+                        if scan.any():
+                            for area, eligible in [
+                                ("all", np.ones(len(data), bool)),
+                                ("within", gate),
+                                ("outside", ~gate),
+                            ]:
+                                for source in ("teacher", name):
+                                    bounds.append(
+                                        dict(
+                                            day=day,
+                                            scope=scope,
+                                            student=name,
+                                            region=area,
+                                            ranker=source,
+                                            **residual_curve(
+                                                data[source].to_numpy(), context, scan, normal, eligible
+                                            ),
+                                        )
+                                    )
                         for region, mask in [("within", gate), ("outside", ~gate)]:
                             for family, truth in [
                                 ("scan", scan),
@@ -193,6 +212,8 @@ def analyze(day, data, e, folder):
         complements,
         columns="day scope student region family n teacher_only context_only both neither".split(),
     ).to_csv(folder / "complement.csv", index=False)
+    if bounds:
+        pd.DataFrame(bounds).to_csv(folder / "residual_budget.csv", index=False)
     data.to_parquet(folder / "evidence.parquet", index=False)
     pd.DataFrame(rows).to_csv(folder / "metrics.csv", index=False)
     pd.DataFrame(families, columns="day model method label n hits gained lost".split()).to_csv(
@@ -245,6 +266,15 @@ def main():
             )
             (out / "report.json").write_text(json.dumps(report, indent=2, default=str))
             del data, events
+        log.stage = "ctu-coverage"
+        from .coverage import audit
+
+        try:
+            audit(project, out)
+        except Exception as exc:
+            # Preserve the complete CIC run even if this separate publisher is unavailable.
+            print("CTU incomplete:", exc, flush=True)
+            (out / "ctu_incomplete.json").write_text(json.dumps({"error": str(exc)}))
     if log.error:
         raise RuntimeError(log.error)
     package = out / "context-transfer-v1-results.zip"
