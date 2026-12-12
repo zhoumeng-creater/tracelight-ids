@@ -1,0 +1,162 @@
+{
+  "2018-02-14": {
+    "name": "Wednesday-14-02-2018.csv",
+    "offset": 86,
+    "compressed_bytes": 930748488,
+    "compressed_sha256": "ad1ae473c8859fc10a7fd7a39c179d2698722e3e5fb7a145bea247c11a1615ef",
+    "uncompressed_sha256": "4ceed4ba26973004e3a86ae0c57d6a4ddd9742f1b222f44209cd7c1c48618fdb",
+    "full_read_rows": 5898350,
+    "counts_by_original_CNS_label": [
+      {
+        "label": "BENIGN",
+        "attempted_category": -1,
+        "rows": 5610799
+      },
+      {
+        "label": "FTP-BruteForce - Attempted",
+        "attempted_category": 1,
+        "rows": 193324
+      },
+      {
+        "label": "FTP-BruteForce - Attempted",
+        "attempted_category": 4,
+        "rows": 30
+      },
+      {
+        "label": "SSH-BruteForce",
+        "attempted_category": -1,
+        "rows": 94197
+      }
+    ]
+  },
+  "2018-02-16": {
+    "name": "Friday-16-02-2018.csv",
+    "offset": 930748673,
+    "compressed_bytes": 1185737835,
+    "compressed_sha256": "7b06c06e12e5ca5c87e00b01b6bb554d5b44c8daebef97ace40b2427f62ec248",
+    "uncompressed_sha256": "a16b76a454a25fa4fd84c320f32e3164b22c09f537be3e77450ddeb2168a7622",
+    "full_read_rows": 7390266,
+    "counts_by_original_CNS_label": [
+      {
+        "label": "BENIGN",
+        "attempted_category": -1,
+        "rows": 5481500
+      },
+      {
+        "label": "DoS Hulk",
+        "attempted_category": -1,
+        "rows": 1803160
+      },
+      {
+        "label": "DoS Hulk - Attempted",
+        "attempted_category": 0,
+        "rows": 86
+      },
+      {
+        "label": "FTP-BruteForce - Attempted",
+        "attempted_category": 1,
+        "rows": 105520
+      }
+    ]
+  },
+  "2018-02-28": {
+    "name": "Wednesday-28-02-2018.csv",
+    "offset": 6251644566,
+    "compressed_bytes": 1113130663,
+    "compressed_sha256": "a025df30000989c4b516a32bee7ac05a306fa68228ada2bf2e03635fdd79358f",
+    "uncompressed_sha256": "419c3860788ba909b396ee8259c0f883da2cb58eb9f6d878407fed097225c2fa",
+    "full_read_rows": 6568726,
+    "counts_by_original_CNS_label": [
+      {
+        "label": "BENIGN",
+        "attempted_category": "-1",
+        "rows": 6518882
+      },
+      {
+        "label": "Infiltration - Communication Victim Attacker",
+        "attempted_category": "-1",
+        "rows": 43
+      },
+      {
+        "label": "Infiltration - Dropbox Download",
+        "attempted_category": "-1",
+        "rows": 46
+      },
+      {
+        "label": "Infiltration - Dropbox Download - Attempted",
+        "attempted_category": "4",
+        "rows": 15
+      },
+      {
+        "label": "Infiltration - NMAP Portscan",
+        "attempted_category": "-1",
+        "rows": 49740
+      }
+    ]
+  },
+  "2018-03-01": {
+    "name": "Thursday-01-03-2018.csv",
+    "offset": 7364775330,
+    "compressed_bytes": 1116100289,
+    "compressed_sha256": "86be956d5f41aa9916f00ee7d86a5b386f5e9ed300ddcd5b8cc1993892325308",
+    "uncompressed_sha256": "55b29d7b05cbe04192d31bdfe23e6c900c40d2497e26b21916e85c3cd64fc9e8",
+    "full_read_rows": 6551401,
+    "counts_by_original_CNS_label": [
+      {
+        "label": "BENIGN",
+        "attempted_category": "-1",
+        "rows": 6511554
+      },
+      {
+        "label": "Infiltration - Communication Victim Attacker",
+        "attempted_category": "-1",
+        "rows": 161
+      },
+      {
+        "label": "Infiltration - Dropbox Download",
+        "attempted_category": "-1",
+        "rows": 39
+      },
+      {
+        "label": "Infiltration - Dropbox Download - Attempted",
+        "attempted_category": "4",
+        "rows": 13
+      },
+      {
+        "label": "Infiltration - NMAP Portscan",
+        "attempted_category": "-1",
+        "rows": 39634
+      }
+    ]
+  },
+  "2018-03-02": {
+    "name": "Friday-02-03-2018.csv",
+    "offset": 9356501843,
+    "compressed_bytes": 1070348706,
+    "compressed_sha256": "09590990b551e14d9420b50f207ec9b0196f9765d4aecef1c0c5eb11b5e08b5a",
+    "uncompressed_sha256": "f4641bab290bc07f48c560267250748f25ba0fa77029d02fe1d1c01bef3731d5",
+    "full_read_rows": 6311371,
+    "counts_by_original_CNS_label": [
+      {
+        "label": "BENIGN",
+        "attempted_category": -1,
+        "rows": 6168188
+      },
+      {
+        "label": "Botnet Ares",
+        "attempted_category": -1,
+        "rows": 142921
+      },
+      {
+        "label": "Botnet Ares - Attempted",
+        "attempted_category": 0,
+        "rows": 258
+      },
+      {
+        "label": "Botnet Ares - Attempted",
+        "attempted_category": 2,
+        "rows": 4
+      }
+    ]
+  }
+}
