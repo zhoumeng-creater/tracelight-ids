@@ -474,14 +474,17 @@ def main():
     modes.add_argument("--paths", action="store_true")
     modes.add_argument("--edge", action="store_true")
     modes.add_argument("--union", action="store_true")
+    modes.add_argument("--mean48", type=Path)
     args = parser.parse_args()
     stem = "path-transfer" if args.paths else "threshold-transfer"
     if args.edge:
         stem = "edge-transfer"
     if args.union:
         stem = "union48"
+    if args.mean48:
+        stem = "mean48"
     project = args.project_root.resolve(strict=True)
-    required = {"train": FILES["train"]} if args.union else FILES
+    required = {"train": FILES["train"]} if args.union or args.mean48 else FILES
     candidates = (
         [args.prepared]
         if args.prepared
@@ -513,7 +516,12 @@ def main():
     torch.set_float32_matmul_precision("highest")
     torch.manual_seed(17)
     gpu = torch.cuda.get_device_name(0)
-    if args.union:
+    if args.mean48:
+        from . import mean48
+
+        if sha(args.mean48) != mean48.SOURCE:
+            raise ValueError("Expected Union48 archive")
+    if args.union or args.mean48:
         from . import union48
 
         train = load_partition(folder, "train")
@@ -582,7 +590,9 @@ def main():
             status["probe_device"] = str(batch.device)
             status["probe_peak_bytes"] = torch.cuda.max_memory_allocated()
             del sample, batch
-            if args.union:
+            if args.mean48:
+                mean48.study(sys.modules[__name__], data, out, log, args.mean48)
+            elif args.union:
                 union48.study(sys.modules[__name__], data, out, log)
             elif args.edge:
                 from . import edge_transfer

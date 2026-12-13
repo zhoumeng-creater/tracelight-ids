@@ -7,6 +7,7 @@ param(
     [switch]$Paths,
     [switch]$Edge,
     [switch]$Union48,
+    [string]$MeanArchive,
     [switch]$PreflightOnly
 )
 $ErrorActionPreference='Stop'
@@ -17,6 +18,7 @@ $arguments=@('-B','-X','utf8','-m','workflows.threshold_study','--project-root',
 if ($Paths) { $arguments+='--paths' }
 if ($Edge) { $arguments+='--edge' }
 if ($Union48) { $arguments+='--union' }
+if ($MeanArchive) { $arguments+=@('--mean48',(Resolve-Path -LiteralPath $MeanArchive).Path) }
 if ($Prepared) { $arguments+=@('--prepared',(Resolve-Path -LiteralPath $Prepared).Path) }
 if ($Resume) { $arguments+=@('--resume',(Resolve-Path -LiteralPath $Resume).Path) }
 $settings=@{
@@ -50,6 +52,10 @@ try {
     if ($Union48) {
         & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_union48.py
         if ($LASTEXITCODE -ne 0) { throw 'Union controls failed. Training was not started.' }
+    }
+    if ($MeanArchive) {
+        & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_mean48.py
+        if ($LASTEXITCODE -ne 0) { throw 'Class-mean checks failed. Training was not started.' }
     }
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Preserve the output and error log. Resume only with unchanged code and inputs.' }
