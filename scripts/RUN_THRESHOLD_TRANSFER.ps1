@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$ProjectRoot,
     [string]$Python='python',
@@ -8,6 +8,7 @@ param(
     [switch]$Edge,
     [switch]$Union48,
     [string]$MeanArchive,
+    [switch]$Trajectory,
     [switch]$PreflightOnly
 )
 $ErrorActionPreference='Stop'
@@ -15,6 +16,12 @@ $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $project=(Resolve-Path -LiteralPath $ProjectRoot).Path
 $exe=(Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $arguments=@('-B','-X','utf8','-m','workflows.threshold_study','--project-root',$project)
+if ($Trajectory) {
+    $arguments+='--trajectory'
+    if (-not $Resume -and -not $PreflightOnly -and (Get-ChildItem -LiteralPath (Join-Path $project '实验归档') -Directory -Filter 'trajectory-*')) {
+        throw 'Check receipt.json for the previous trajectory run. Use -Resume for an interrupted run.'
+    }
+}
 if ($Paths) { $arguments+='--paths' }
 if ($Edge) { $arguments+='--edge' }
 if ($Union48) { $arguments+='--union' }
@@ -56,6 +63,10 @@ try {
     if ($MeanArchive) {
         & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_mean48.py
         if ($LASTEXITCODE -ne 0) { throw 'Class-mean checks failed. Training was not started.' }
+    }
+    if ($Trajectory) {
+        & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_trajectory.py
+        if ($LASTEXITCODE -ne 0) { throw 'Trajectory controls failed. Training was not started.' }
     }
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Preserve the output and error log. Resume only with unchanged code and inputs.' }

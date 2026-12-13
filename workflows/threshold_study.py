@@ -475,6 +475,7 @@ def main():
     modes.add_argument("--edge", action="store_true")
     modes.add_argument("--union", action="store_true")
     modes.add_argument("--mean48", type=Path)
+    modes.add_argument("--trajectory", action="store_true")
     args = parser.parse_args()
     stem = "path-transfer" if args.paths else "threshold-transfer"
     if args.edge:
@@ -483,8 +484,10 @@ def main():
         stem = "union48"
     if args.mean48:
         stem = "mean48"
+    if args.trajectory:
+        stem = "trajectory"
     project = args.project_root.resolve(strict=True)
-    required = {"train": FILES["train"]} if args.union or args.mean48 else FILES
+    required = {"train": FILES["train"]} if args.union or args.mean48 or args.trajectory else FILES
     candidates = (
         [args.prepared]
         if args.prepared
@@ -521,7 +524,7 @@ def main():
 
         if sha(args.mean48) != mean48.SOURCE:
             raise ValueError("Expected Union48 archive")
-    if args.union or args.mean48:
+    if args.union or args.mean48 or args.trajectory:
         from . import union48
 
         train = load_partition(folder, "train")
@@ -560,6 +563,12 @@ def main():
             for k, g in data.groupby("role")
         },
     )
+    if args.trajectory:
+        from . import trajectory
+
+        config["fields"] = {view: trajectory.raw_view(data.iloc[:1], view)[1] for view in trajectory.VIEWS}
+        config["marks"] = list(trajectory.MARKS)
+        config["trajectory_sha"] = sha(Path(trajectory.__file__))
     config = json.loads(json.dumps(config, allow_nan=False))
     print(json.dumps(config, indent=2), flush=True)
     if args.preflight:
@@ -590,7 +599,11 @@ def main():
             status["probe_device"] = str(batch.device)
             status["probe_peak_bytes"] = torch.cuda.max_memory_allocated()
             del sample, batch
-            if args.mean48:
+            if args.trajectory:
+                from . import trajectory
+
+                trajectory.study(data, out, log)
+            elif args.mean48:
                 mean48.study(sys.modules[__name__], data, out, log, args.mean48)
             elif args.union:
                 union48.study(sys.modules[__name__], data, out, log)
