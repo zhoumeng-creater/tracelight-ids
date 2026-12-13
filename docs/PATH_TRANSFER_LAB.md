@@ -4,17 +4,25 @@
 
 ## 实验室执行
 
-在实验室仓库根目录的 PowerShell 下使用上一轮环境。首次运行执行下列命令。仅查环境可在末行加 -PreflightOnly。脚本先查原始分区哈希和 GPU，再做合成测试，最后顺序训练。不要与旧任务并发。
+在实验室 tracelight-ids 仓库根目录的 PowerShell 中执行。使用上一轮环境。以下入口固定实验提交 f3fe8ff，自动传入 -Paths，不改变训练代码与判据。若已有本轮输出，它会显示路径并直接返回。首次运行会实际启动训练，单独预检可在末行追加 -PreflightOnly。
 
 ~~~powershell
 git fetch origin refs/heads/research/threshold-transfer-20261213
-git worktree add --detach .worktrees/path-transfer-20261213 FETCH_HEAD
-Set-Location .worktrees/path-transfer-20261213
-git rev-parse HEAD
-.\scripts\RUN_THRESHOLD_TRANSFER.ps1 -Paths -ProjectRoot 'D:\zhoumeng\Graduate\毕业论文'
+if ($LASTEXITCODE -ne 0) { throw 'fetch failed' }
+git worktree add --detach .worktrees/path-launcher-63 FETCH_HEAD
+if ($LASTEXITCODE -ne 0) { throw 'worktree failed' }
+.\.worktrees\path-launcher-63\scripts\RUN_PATH_63.ps1
 ~~~
 
-必须带 -Paths。可沿用 -Python 和 -Prepared。中断时在新工作树内向最后一行追加 -Resume '原始输出目录的完整路径'，仅恢复自己生成且环境、代码一致的目录。不要恢复旧 threshold-transfer 目录。回传实验归档中新建的 path-transfer-时间 目录里的 path-transfer-results.zip 和 path-transfer-results.zip.sha256.json。预检或合成测试失败时保留完整报错。回传包含模型与逐行预测，不提交 GitHub。
+以后从同一仓库根目录只执行最后一行。默认项目目录 D:\zhoumeng\Graduate\毕业论文，可选 -ProjectRoot、-Python 和 -Prepared。脚本会创建或复用 .worktrees/path-transfer-20261213，不改主工作树。不要与旧任务并发。若已按旧说明执行 f3fe8ff 且传入 -Paths，无需重跑。
+
+回传实验归档中新建的 path-transfer-时间 目录里的 path-transfer-results.zip 和 path-transfer-results.zip.sha256.json。若运行记录 complete 为假或缺失，先保留报错和原目录。只恢复自己生成且代码、环境一致的中断目录。恢复时从仓库根目录执行下列命令并替换输出路径。
+
+~~~powershell
+.\.worktrees\path-transfer-20261213\scripts\RUN_THRESHOLD_TRANSFER.ps1 -Paths -ProjectRoot 'D:\zhoumeng\Graduate\毕业论文' -Resume '原始输出目录的完整路径'
+~~~
+
+预检或合成测试失败时保留完整报错。回传包含模型与逐行预测，不提交 GitHub。
 
 ## 预先确定的比较
 
