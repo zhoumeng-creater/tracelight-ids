@@ -66,16 +66,17 @@ def fetch_one(raw, day, descriptor, position):
             time.sleep(min(2**attempt, 12))
 
 
-def member_blocks(raw, day, desc):
+def member_blocks(raw, day, desc, *, cached_only=False):
     import hashlib
     import zlib
 
-    part_dir(raw, day).mkdir(parents=True, exist_ok=True)
     positions = range(0, desc["compressed_bytes"], BLOCK)
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for i, _ in enumerate(pool.map(lambda p: fetch_one(raw, day, desc, p), positions)):
-            if i % 15 == 0:
-                print(day, "download", i + 1, "/", len(positions), flush=True)
+    if not cached_only:
+        part_dir(raw, day).mkdir(parents=True, exist_ok=True)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for i, _ in enumerate(pool.map(lambda p: fetch_one(raw, day, desc, p), positions)):
+                if i % 15 == 0:
+                    print(day, "download", i + 1, "/", len(positions), flush=True)
     compressed, plain = hashlib.sha256(), hashlib.sha256()
     decoder = zlib.decompressobj(-15)
     tail = header = b""

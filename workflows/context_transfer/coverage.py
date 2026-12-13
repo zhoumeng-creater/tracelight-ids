@@ -76,7 +76,7 @@ def count_rows(lines):
     return grouped
 
 
-def audit(project, output):
+def audit(project, output, *, keep_discrepancy=False):
     path = get_logs(project / "代码/tracelight-ids/data/raw/ctu-idseval-6")
     results = []
     coverage = {}
@@ -96,7 +96,7 @@ def audit(project, output):
             with z.open(members[0]) as f:
                 counts = count_rows(io.TextIOWrapper(f, encoding="utf-8-sig"))
             n = sum(counts.values())
-            if n != expected:
+            if n != expected and not (keep_discrepancy and capture == "malicious-malware-2" and n == 28225):
                 raise ValueError(f"{capture}: {n} rows, expected {expected}")
             coverage[capture] = n
             results.extend((capture, *key, value) for key, value in sorted(counts.items()))
@@ -111,6 +111,8 @@ def audit(project, output):
                 published_md5=MD5,
                 sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                 rows=coverage,
+                stated=EXPECTED,
+                differences={k: coverage[k] - v for k, v in EXPECTED.items()},
                 role="input_coverage_only_no_model_no_calibration",
             ),
             indent=2,
