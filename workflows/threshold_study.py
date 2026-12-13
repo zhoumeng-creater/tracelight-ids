@@ -470,9 +470,13 @@ def main():
     parser.add_argument("--prepared", type=Path)
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--preflight", action="store_true")
-    parser.add_argument("--paths", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--paths", action="store_true")
+    modes.add_argument("--edge", action="store_true")
     args = parser.parse_args()
     stem = "path-transfer" if args.paths else "threshold-transfer"
+    if args.edge:
+        stem = "edge-transfer"
     project = args.project_root.resolve(strict=True)
     candidates = (
         [args.prepared]
@@ -564,7 +568,11 @@ def main():
             status["probe_device"] = str(batch.device)
             status["probe_peak_bytes"] = torch.cuda.max_memory_allocated()
             del sample, batch
-            if args.paths:
+            if args.edge:
+                from . import edge_transfer
+
+                edge_transfer.study(sys.modules[__name__], data, out, log)
+            elif args.paths:
                 from . import path_transfer
 
                 path_transfer.study(sys.modules[__name__], data, out, log)

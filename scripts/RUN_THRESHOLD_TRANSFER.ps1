@@ -5,6 +5,7 @@ param(
     [string]$Prepared,
     [string]$Resume,
     [switch]$Paths,
+    [switch]$Edge,
     [switch]$PreflightOnly
 )
 $ErrorActionPreference='Stop'
@@ -13,6 +14,7 @@ $project=(Resolve-Path -LiteralPath $ProjectRoot).Path
 $exe=(Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $arguments=@('-B','-X','utf8','-m','workflows.threshold_study','--project-root',$project)
 if ($Paths) { $arguments+='--paths' }
+if ($Edge) { $arguments+='--edge' }
 if ($Prepared) { $arguments+=@('--prepared',(Resolve-Path -LiteralPath $Prepared).Path) }
 if ($Resume) { $arguments+=@('--resume',(Resolve-Path -LiteralPath $Resume).Path) }
 $settings=@{
@@ -39,6 +41,10 @@ try {
     if ($PreflightOnly) { return }
     & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_threshold_transfer.py tests/test_threshold_study.py tests/test_path_transfer.py
     if ($LASTEXITCODE -ne 0) { throw 'Synthetic checks failed. Training was not started.' }
+    if ($Edge) {
+        & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_edge_transfer.py
+        if ($LASTEXITCODE -ne 0) { throw 'Edge controls failed. Training was not started.' }
+    }
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Preserve the output and error log. Resume only with unchanged code and inputs.' }
 } finally {
