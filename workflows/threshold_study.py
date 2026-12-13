@@ -8,6 +8,7 @@ from pathlib import Path
 import platform
 import subprocess
 import time
+import sys
 import traceback
 import zipfile
 
@@ -223,10 +224,16 @@ def timed(predict, raw):
     return times, 3 * len(raw[:4096]) / (time.perf_counter() - begin)
 
 
-def save_stage(folder, model, summary, scores, alarm, times, history):
+def save_stage(folder, model, summary, scores, alarm, times, history, gpu_trace=None):
     folder.mkdir(exist_ok=False)
     joblib.dump(model, folder / "deploy.joblib", compress=0)
-    np.savez_compressed(folder / "trace.npz", scores=scores, alarm=alarm, time_ns=times)
+    np.savez_compressed(
+        folder / "trace.npz",
+        scores=scores,
+        alarm=alarm,
+        time_ns=times,
+        gpu_scores=np.array([]) if gpu_trace is None else gpu_trace,
+    )
     write(folder / "history.json", history)
     summary["deploy_bytes"] = (folder / "deploy.joblib").stat().st_size
     write(folder / "metrics.json", summary)
@@ -279,7 +286,9 @@ def run_stage(base, name, arm, seed, raw, prep, cutplan, y, role, soft, log):
             tree.n_jobs = 1
         package["tree"] = tree
     else:
-        params, history, epoch, gpu_trace = fit_student(z, y, role, seed, arm in ("raw", "log", "kd"), soft)
+        params, history, epoch, gpu_trace = fit_student(
+            z, y, role, seed, arm in ("raw", "log", "kd", "shuffle"), soft
+        )
         package.update(params)
     fit_seconds = time.perf_counter() - begin
     log.stage = name + "-cpu"
@@ -310,7 +319,7 @@ def run_stage(base, name, arm, seed, raw, prep, cutplan, y, role, soft, log):
         if gpu_trace is None
         else int(((gpu_trace.astype(float) > stats["cut"]) != alarm).sum()),
     )
-    save_stage(saved, package, stats, scores, alarm, times, history)
+    save_stage(saved, package, stats, scores, alarm, times, history, gpu_trace)
     return package, stats, alarm
 
 
@@ -429,17 +438,17 @@ def study(data, out, log):
         raise ValueError("Incomplete fixed matrix")
 
 
-def bundle(out):
+def bundle(out, stem="threshold-transfer"):
     exclude = {
-        "threshold-transfer-results.zip",
-        "threshold-transfer-results.partial",
-        "threshold-transfer-results.zip.sha256.json",
+        f"{stem}-results.zip",
+        f"{stem}-results.partial",
+        f"{stem}-results.zip.sha256.json",
         "manifest.json",
     }
     paths = [p for p in sorted(out.rglob("*")) if p.is_file() and not (p.parent == out and p.name in exclude)]
     manifest = {p.relative_to(out).as_posix(): sha(p) for p in paths}
     write(out / "manifest.json", manifest)
-    path = out / "threshold-transfer-results.zip"
+    path = out / f"{stem}-results.zip"
     tmp = path.with_suffix(".partial")
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as z:
         for p in [*paths, out / "manifest.json"]:
@@ -461,7 +470,9 @@ def main():
     parser.add_argument("--prepared", type=Path)
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--preflight", action="store_true")
+    parser.add_argument("--paths", action="store_true")
     args = parser.parse_args()
+    stem = "path-transfer" if args.paths else "threshold-transfer"
     project = args.project_root.resolve(strict=True)
     candidates = (
         [args.prepared]
@@ -501,6 +512,7 @@ def main():
         raise ValueError("Use a clean lab checkout")
     config = dict(
         commit=commit,
+        study=stem,
         files=FILES,
         fields=FIELDS,
         seeds=list(SEEDS),
@@ -529,12 +541,12 @@ def main():
     parent = (project / "实验归档").resolve(strict=True)
     if args.resume:
         out = args.resume.resolve(strict=True)
-        if out.parent != parent or not out.name.startswith("threshold-transfer-"):
+        if out.parent != parent or not out.name.startswith((stem + "-")):
             raise ValueError("Resume only a lab result directory")
         if json.loads((out / "config.json").read_text()) != config:
             raise ValueError("Resume configuration differs")
     else:
-        out = parent / ("threshold-transfer-" + time.strftime("%Y%m%d-%H%M%S"))
+        out = parent / ((stem + "-") + time.strftime("%Y%m%d-%H%M%S"))
         out.mkdir()
         write(out / "config.json", config)
     print("Output", out, flush=True)
@@ -552,7 +564,12 @@ def main():
             status["probe_device"] = str(batch.device)
             status["probe_peak_bytes"] = torch.cuda.max_memory_allocated()
             del sample, batch
-            study(data, out, log)
+            if args.paths:
+                from . import path_transfer
+
+                path_transfer.study(sys.modules[__name__], data, out, log)
+            else:
+                study(data, out, log)
         if log.error:
             raise RuntimeError(str(log.error))
         status["complete"] = True
@@ -563,7 +580,7 @@ def main():
         status["end"] = now()
         write(out / "receipt.json", status)
         write(out / ("attempt-" + attempt + ".json"), status)
-        bundle(out)
+        bundle(out, stem)
 
 
 if __name__ == "__main__":

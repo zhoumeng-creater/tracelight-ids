@@ -4,6 +4,7 @@ param(
     [string]$Python='python',
     [string]$Prepared,
     [string]$Resume,
+    [switch]$Paths,
     [switch]$PreflightOnly
 )
 $ErrorActionPreference='Stop'
@@ -11,6 +12,7 @@ $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $project=(Resolve-Path -LiteralPath $ProjectRoot).Path
 $exe=(Get-Command $Python -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $arguments=@('-B','-X','utf8','-m','workflows.threshold_study','--project-root',$project)
+if ($Paths) { $arguments+='--paths' }
 if ($Prepared) { $arguments+=@('--prepared',(Resolve-Path -LiteralPath $Prepared).Path) }
 if ($Resume) { $arguments+=@('--resume',(Resolve-Path -LiteralPath $Resume).Path) }
 $settings=@{
@@ -35,7 +37,7 @@ try {
     & $exe @arguments --preflight
     if ($LASTEXITCODE -ne 0) { throw 'Data or environment preflight failed.' }
     if ($PreflightOnly) { return }
-    & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_threshold_transfer.py tests/test_threshold_study.py
+    & $exe -B -X utf8 -m pytest -q -p no:cacheprovider tests/test_threshold_transfer.py tests/test_threshold_study.py tests/test_path_transfer.py
     if ($LASTEXITCODE -ne 0) { throw 'Synthetic checks failed. Training was not started.' }
     & $exe @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Preserve the output and error log. Resume only with unchanged code and inputs.' }
