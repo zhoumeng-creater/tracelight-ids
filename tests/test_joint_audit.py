@@ -81,3 +81,30 @@ def test_reject_other_archive(tmp_path):
     z.write_bytes(b"other")
     with pytest.raises(ValueError, match="wrong Edge35"):
         read_archive(z)
+
+
+def test_direct_controls_are_complete_and_balanced():
+    from workflows.joint_audit import direct_pairs, compare_direct
+
+    pairs = list(direct_pairs())
+    assert len(set(pairs)) == len(pairs) == 66
+    assert all(a != b and not {a[0], b[0]} & {"edge", "gain", "permuted", "marginal"} for a, b in pairs)
+    direct = pd.DataFrame(
+        [
+            dict(left=a, seed=i, right=b, second=j, c_fp=30, fp=84, tp=1000, rank84=1100)
+            for (a, i), (b, j) in pairs
+        ]
+    )
+    rows = pd.DataFrame(dict(arm=["edge"] * 9, tp=[1090] * 9, rank84=[1200] * 9))
+    result = compare_direct(rows, direct)
+    assert len(result) == 10 and sum(x["equal_width"] for x in result.values()) == 6
+    assert all(x["delta_nine"] == 810 and x["clears_half_point"] for x in result.values())
+    rows.loc[0, "tp"] -= 4
+    assert compare_direct(rows, direct)["label+label"]["clears_half_point"]
+    rows.loc[0, "tp"] -= 1
+    assert not compare_direct(rows, direct)["label+label"]["clears_half_point"]
+    with pytest.raises(ValueError):
+        compare_direct(rows, direct.iloc[:-1])
+    rows.loc[0, "tp"] += 5
+    direct.loc[0, "fp"] = 85
+    assert not compare_direct(rows, direct)["continuous+continuous"]["clears_half_point"]

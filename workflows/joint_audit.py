@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import io
+from itertools import combinations, product
 import json
 from pathlib import Path
 import zipfile
@@ -57,6 +58,61 @@ def read_archive(path):
             with np.load(io.BytesIO(z.read("input_groups.npz")), allow_pickle=False) as groups:
                 exact = groups["exact"]
     return ids, scores, exact
+
+
+DIRECT = ("continuous", "quantile", "label", "log")
+
+
+def direct_pairs():
+    return combinations(product(DIRECT, SEEDS), 2)
+
+
+def direct_audit(data, v, c, a, n, recon, unseen):
+    rows = []
+    for left, right in direct_pairs():
+        risk, alarm, cut, limits = joint([data[left][0], data[right][0]], v, c)
+        counts = np.searchsorted(np.sort(risk[n]), risk[a], side="left")
+        rows.append(
+            dict(
+                left=left[0],
+                seed=left[1],
+                right=right[0],
+                second=right[1],
+                cut=cut,
+                limits=json.dumps(limits),
+                c_fp=int(alarm[c].sum()),
+                fp=int(alarm[n].sum()),
+                tp=int(alarm[a].sum()),
+                rank84=int((counts >= n.sum() - 84).sum()),
+                recon=int(alarm[a & recon].sum()),
+                other=int(alarm[a & ~recon].sum()),
+                new_recon=int(alarm[a & recon & unseen].sum()),
+            )
+        )
+    return pd.DataFrame(rows)
+
+
+def compare_direct(rows, direct):
+    observed = set(zip(zip(direct.left, direct.seed), zip(direct.right, direct.second)))
+    require(observed == set(direct_pairs()) and len(direct) == 66, "missing direct pair")
+    edge = rows[rows.arm == "edge"]
+    require(len(edge) == 9, "missing edge pair")
+    results = {}
+    for (left, right), block in direct.groupby(["left", "right"]):
+        factor = 9 // len(block)
+        delta = int(edge.tp.sum() - factor * block.tp.sum())
+        rank_delta = int(edge.rank84.sum() - factor * block.rank84.sum())
+        compliant = bool((block.fp <= 84).all() and (block.c_fp <= 30).all())
+        results[left + "+" + right] = dict(
+            pairs=len(block),
+            equal_width="log" not in (left, right),
+            compliant=compliant,
+            delta_nine=delta,
+            rank84_delta_nine=rank_delta,
+            mean_delta_pp=100 * delta / (9 * 17902),
+            clears_half_point=compliant and delta >= 806,
+        )
+    return results
 
 
 def audit(path):
@@ -133,7 +189,7 @@ def audit(path):
             and json.loads(x.limits) == json.loads(y_rev.limits)[::-1],
             "pair symmetry",
         )
-    return table, pd.DataFrame(details)
+    return table, pd.DataFrame(details), direct_audit(data, v, c, a, n, recon, unseen)
 
 
 def screen(rows):
@@ -193,8 +249,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("archive", type=Path)
     args = parser.parse_args()
-    rows, details = audit(args.archive)
+    rows, details, direct = audit(args.archive)
     result = screen(rows)
+    result["direct_controls"] = compare_direct(rows, direct)
+    result["teacher_screen"] = result["advance"] and all(
+        group["clears_half_point"] for group in result["direct_controls"].values()
+    )
     original = rows[rows.offset == "original"]
     require(
         original.tp.tolist() == [13422, 13280, 13469] and original.fp.tolist() == [54, 38, 44],
@@ -204,6 +264,7 @@ def main():
     files = {
         "rows.csv": rows.to_csv(index=False),
         "groups.csv": details.to_csv(index=False),
+        "direct.csv": direct.to_csv(index=False),
         "screen.json": json.dumps(result, indent=2),
         "script.sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
     }
@@ -212,7 +273,14 @@ def main():
             z.writestr(name, body)
     with zipfile.ZipFile(target) as z:
         require(all(z.read(k) == v.encode() for k, v in files.items()), "output mismatch")
-    print(target, hashlib.sha256(target.read_bytes()).hexdigest(), "advance", result["advance"])
+    print(
+        target,
+        hashlib.sha256(target.read_bytes()).hexdigest(),
+        "advance",
+        result["advance"],
+        "teacher_screen",
+        result["teacher_screen"],
+    )
 
 
 if __name__ == "__main__":
