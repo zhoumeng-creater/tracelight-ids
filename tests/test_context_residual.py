@@ -56,3 +56,30 @@ def test_source_index_survives_reordered_clock_rows(tmp_path):
     clock.reset_index(drop=True).to_parquet(tmp_path / "tcp_clocks.parquet")
     with pytest.raises(ValueError):
         clock_features(tmp_path, frame)
+
+
+def test_at_least_cost_indivisible_groups_against_enumeration():
+    from itertools import product
+    from workflows.context_transfer.ceilings import min_cost
+
+    hits = np.array([3, 4, 2, 1, 4])
+    costs = np.array([2, 3, 1, 0, 3])
+    choices = np.array(list(product([0, 1], repeat=len(hits))))
+    exact = [(choices @ costs)[choices @ hits >= k].min() for k in range(hits.sum() + 1)]
+    assert min_cost(hits, costs).tolist() == exact
+    assert min_cost([], []).tolist() == [0]
+    with pytest.raises(ValueError):
+        min_cost([1], [-1])
+
+
+def test_score_prefix_counts_normal_only_levels_and_whole_ties():
+    from workflows.context_transfer.ceilings import score_bounds
+
+    pos = np.array([0.8, 0.8, 0.4, 0.3])
+    neg = np.array([0.9, 0.8, 0.8, 0.5, 0.3])
+    rows = score_bounds("d", "s", pos, neg, {str(i): i for i in range(6)})
+    assert [r["threshold_hits"] for r in rows] == [0, 0, 0, 2, 3, 4]
+    assert [r["unrestricted_hits"] for r in rows] == [1, 2, 3, 4, 4, 4]
+    assert rows[0]["next_min_fp"] == 1 and rows[3]["next_min_fp"] is None
+    assert rows[5]["threshold_fp"] == 5 and rows[5]["all_fp"] == 3
+    assert score_bounds("d", "s", pos[:0], neg, {"empty": 0})[0]["unrestricted_hits"] == 0

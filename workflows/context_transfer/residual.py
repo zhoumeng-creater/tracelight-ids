@@ -14,6 +14,7 @@ import pyarrow as pa
 import pyarrow.csv as csv
 
 from .source import member_blocks
+from .ceilings import bounds, score_bounds
 from .coverage import audit
 from workflows.scan_teacher_audit.resources import ResourceLog
 
@@ -171,7 +172,7 @@ def concentration(folder, frame, day, cuts):
     return out
 
 
-def raw_overlap(raw, day, frame, cuts, fields):
+def raw_overlap(raw, day, frame, cuts, fields, rooms):
     """Exact parsed 24-tuples, before imputation/scaling. Read cached compressed bytes only."""
     from ids.cicids import _numeric
     import pyarrow.compute as pc
@@ -254,7 +255,8 @@ def raw_overlap(raw, day, frame, cuts, fields):
                         col.quantile(0.9),
                     )
                 )
-    return stats, profiles
+    uid, counts = np.unique(groups[pop == 0], return_counts=True)
+    return stats, profiles, bounds(day, "raw24", counts, costs[uid], rooms)
 
 
 def main():
@@ -282,6 +284,7 @@ def main():
     results = []
     concentrations = []
     overlap = []
+    ceilings = []
     profiles = []
     with ResourceLog(out / "resources.csv") as log:
         for day in DAYS:
@@ -323,11 +326,41 @@ def main():
                     raise ValueError("Calibration overspent")
             if day in DAYS[:2]:
                 concentrations.extend(concentration(folder, frame, day, cuts))
+                log.stage = day + "-ceilings"
+                rule = frame.tcp_0.to_numpy()
+                eligible = ~rule & ~frame.gate.to_numpy()
+                normal = frame.normal.to_numpy()
+                spent = int((rule & normal).sum())
+                rooms = {"daily_1pct": int(normal.sum()) // 100 - spent}
+                if day == DAYS[0]:
+                    rooms["calibration_0.8pct"] = rec["calibration"]["remaining"]
+                for name in MODELS:
+                    values = frame[name].to_numpy()
+                    limits = score_bounds(
+                        day, name, values[eligible & frame.scan.to_numpy()], values[eligible & normal], rooms
+                    )
+                    for limit in limits:
+                        observed = next(r for r in m if r["model"] == name)
+                        if observed["fp"] <= spent + limit["room"] and (
+                            observed["extra_scan"] > limit["threshold_hits"]
+                            or (
+                                limit["policy"] == "calibration_0.8pct"
+                                and observed["extra_scan"] != limit["threshold_hits"]
+                            )
+                        ):
+                            raise ValueError("Shared alarms inconsistent with tie-aware bound")
+                    ceilings.extend(limits)
                 log.stage = day + "-raw"
                 try:
-                    stats, feat = raw_overlap(
-                        raw / "cse-cic-ids2018-corrected", day, frame, cuts, meta["models"]["feature_columns"]
+                    stats, feat, raw_bounds = raw_overlap(
+                        raw / "cse-cic-ids2018-corrected",
+                        day,
+                        frame,
+                        cuts,
+                        meta["models"]["feature_columns"],
+                        rooms,
                     )
+                    ceilings.extend(raw_bounds)
                     overlap.extend(stats)
                     profiles.extend(feat)
                 except Exception as exc:
@@ -347,6 +380,7 @@ def main():
     )
     pd.DataFrame(results).to_csv(out / "budget.csv", index=False)
     pd.DataFrame(concentrations).to_csv(out / "concentration.csv", index=False)
+    pd.DataFrame(ceilings).to_csv(out / "ceilings.csv", index=False)
     if overlap:
         pd.DataFrame(overlap).to_csv(out / "raw_duplicates.csv", index=False)
         pd.DataFrame(
