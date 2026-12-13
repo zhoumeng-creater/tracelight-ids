@@ -164,7 +164,7 @@ def predictor(package):
 
 def fit_student(features, labels, role, seed, wide, q=None):
     torch.manual_seed(seed)
-    hidden = (64, 32) if wide else (32, 16)
+    hidden = (39, 16) if wide == "width39" else ((64, 32) if wide else (32, 16))
     net = network(features.shape[1], hidden).cuda()
     opt = torch.optim.AdamW(net.parameters(), lr=0.001, weight_decay=0.0001, foreach=False)
     fit = role == "F"
@@ -287,7 +287,7 @@ def run_stage(base, name, arm, seed, raw, prep, cutplan, y, role, soft, log):
         package["tree"] = tree
     else:
         params, history, epoch, gpu_trace = fit_student(
-            z, y, role, seed, arm in ("raw", "log", "kd", "shuffle"), soft
+            z, y, role, seed, "width39" if arm == "width39" else arm in ("raw", "log", "kd", "shuffle"), soft
         )
         package.update(params)
     fit_seconds = time.perf_counter() - begin
@@ -473,11 +473,15 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--paths", action="store_true")
     modes.add_argument("--edge", action="store_true")
+    modes.add_argument("--union", action="store_true")
     args = parser.parse_args()
     stem = "path-transfer" if args.paths else "threshold-transfer"
     if args.edge:
         stem = "edge-transfer"
+    if args.union:
+        stem = "union48"
     project = args.project_root.resolve(strict=True)
+    required = {"train": FILES["train"]} if args.union else FILES
     candidates = (
         [args.prepared]
         if args.prepared
@@ -492,7 +496,8 @@ def main():
             p
             for p in candidates
             if all(
-                (p / (k + ".parquet")).is_file() and sha(p / (k + ".parquet")) == v for k, v in FILES.items()
+                (p / (k + ".parquet")).is_file() and sha(p / (k + ".parquet")) == v
+                for k, v in required.items()
             )
         ),
         None,
@@ -508,7 +513,16 @@ def main():
     torch.set_float32_matmul_precision("highest")
     torch.manual_seed(17)
     gpu = torch.cuda.get_device_name(0)
-    data = inputs(folder)
+    if args.union:
+        from . import union48
+
+        train = load_partition(folder, "train")
+        train["role"] = roles(train.feature_hash)
+        data = union48.partition(train, FIELDS["five"])
+        if len(data) != 97961 or not data.sample_id.is_unique:
+            raise ValueError("Original F identity mismatch")
+    else:
+        data = inputs(folder)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     if subprocess.check_output(
         ["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True
@@ -517,7 +531,7 @@ def main():
     config = dict(
         commit=commit,
         study=stem,
-        files=FILES,
+        files=required,
         fields=FIELDS,
         seeds=list(SEEDS),
         epochs=EPOCHS,
@@ -568,7 +582,9 @@ def main():
             status["probe_device"] = str(batch.device)
             status["probe_peak_bytes"] = torch.cuda.max_memory_allocated()
             del sample, batch
-            if args.edge:
+            if args.union:
+                union48.study(sys.modules[__name__], data, out, log)
+            elif args.edge:
                 from . import edge_transfer
 
                 edge_transfer.study(sys.modules[__name__], data, out, log)
